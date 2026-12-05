@@ -40,15 +40,24 @@ export function ofrecer(pool, eq, usados, rng, { rol = null, excluir = [], cante
   const fuera = new Set([...usados, ...excluir]);
   const abiertas = libres(eq).filter((i) => eq.casillas[i].rol !== "POR");
   if (!rol && abiertas.length) rol = eq.casillas[rng.choice(abiertas)].rol;
-  const canterano = Boolean(canteranoOk && eq.canteranos && rng.random() < PROB_CANTERANO);
-  let base = pool.filter((p) => !fuera.has(p.id) && esFinal(p) !== canterano);
-  if (!base.length) base = pool.filter((p) => !fuera.has(p.id) && esFinal(p));
-  let cand;
-  if (rol === "POR") {
-    cand = base.filter((p) => p.pp >= PCT_ARQUERO);
-    if (!cand.length) cand = base.filter((p) => p.r.includes("POR"));
-  } else if (rol) cand = base.filter((p) => p.r.includes(rol));
-  else cand = base;
+  let base, cand;
+  if (eq.soloBebes) {
+    // Liga Bebé. Solo Pokémon en su primera etapa evolutiva.
+    base = pool.filter((p) => p.bebe && !fuera.has(p.id));
+    if (rol === "POR") {
+      const orden = [...base].sort((a, b) => b.aj.POR - a.aj.POR);
+      cand = orden.slice(0, Math.max(12, Math.floor(orden.length * 0.3)));
+    } else cand = rol ? base.filter((p) => p.r.includes(rol)) : base;
+  } else {
+    const canterano = Boolean(canteranoOk && eq.canteranos && rng.random() < PROB_CANTERANO);
+    base = pool.filter((p) => !fuera.has(p.id) && esFinal(p) !== canterano);
+    if (!base.length) base = pool.filter((p) => !fuera.has(p.id) && esFinal(p));
+    if (rol === "POR") {
+      cand = base.filter((p) => p.pp >= PCT_ARQUERO);
+      if (!cand.length) cand = base.filter((p) => p.r.includes("POR"));
+    } else if (rol) cand = base.filter((p) => p.r.includes(rol));
+    else cand = base;
+  }
   if (!cand.length) cand = base;
   let p = { ...rng.choices(cand, cand.map((x) => (x.leg ? PESO_LEGENDARIO : 1))) };
   if (rng.random() < SHINY_PROB) p = volverShiny(p);
@@ -75,8 +84,9 @@ export function nuevaOferta(pool, eq, usados, rngDe) {
   return ofrecer(pool, eq, usados, rngDe(eq));
 }
 
-export function autoDraft(pool, nombre, formacion, rng, usados, calidad = 1) {
+export function autoDraft(pool, nombre, formacion, rng, usados, calidad = 1, { soloBebes = false } = {}) {
   const eq = nuevoEquipo(nombre, formacion);
+  eq.soloBebes = soloBebes;
   const mejorCasilla = (p) => libres(eq).reduce((b, i) => (ratingEn(p, eq.casillas[i], pie(p)) > ratingEn(p, eq.casillas[b], pie(p)) ? i : b), libres(eq)[0]);
   const cands = [];
   for (let i = 0; i < ARQUEROS_OFRECIDOS + calidad - 1; i++) cands.push(ofrecer(pool, eq, usados, rng, { rol: "POR", excluir: cands.map((c) => c.id) }));

@@ -15,6 +15,7 @@ export const INSIGNIAS = {
   leyenda: ["Leyenda", "Ten un legendario en tu equipo."],
   evolucion: ["Cantera", "Haz evolucionar a un canterano."],
   campeon: ["Campeón", "Gana una Copa."],
+  liga_bebe: ["Guardería campeona", "Gana la Liga Bebé."],
   copa_perfecta: ["Copa perfecta", "Gana una Copa sin llegar nunca a penales."],
   coleccionista: ["Coleccionista", "Registra 100 Pokémon en tu Pokédex."],
   maestro: ["Maestro Pokémon", "Registra 500 Pokémon en tu Pokédex."],

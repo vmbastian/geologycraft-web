@@ -170,7 +170,16 @@ table.notas img{width:34px;height:34px;object-fit:contain;image-rendering:pixela
 .escena .fondo img{width:100px;height:100px}
 .escena .fondo{opacity:.95}
 .balon-esc{position:absolute;width:44px;height:44px;bottom:2px;z-index:3;filter:drop-shadow(0 4px 3px rgba(0,0,0,.3))}
-.vidrio{position:relative;z-index:3;display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));padding:16px 18px 0}
+.vidrio{position:relative;z-index:3;padding:16px 18px 0}
+.vidrio .sec{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sec-titulo{color:#fff;font-size:24px;margin:18px 2px 8px;text-shadow:0 2px 0 rgba(0,40,10,.35)}
+.pildoras{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.pildora{display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:4px 16px 4px 6px;font-weight:600;
+  background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);box-shadow:0 0 0 1px rgba(255,255,255,.75)}
+.pildora:hover{background:rgba(255,255,255,.8)}
+.pildora img{width:36px;height:36px;object-fit:contain;image-rendering:pixelated}
+.tabla-liga tr.mio td{background:#fff6cc;font-weight:600}
+.tabla-liga tr:first-child td{font-weight:600;color:var(--suave);font-size:12px}
 .vidrio .modo{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);
   box-shadow:0 0 0 1px rgba(255,255,255,.75),0 8px 22px rgba(0,40,10,.18)}
 .vidrio .modo:hover{background:rgba(255,255,255,.75);box-shadow:0 0 0 2px var(--acento),0 10px 26px rgba(0,40,10,.25)}
@@ -179,7 +188,7 @@ table.notas img{width:34px;height:34px;object-fit:contain;image-rendering:pixela
   .estadio .titulo h1{font-size:36px}
   .techo{top:150px}.gradas{top:200px}.pasto{top:300px}.estadio .capa:first-child{height:200px!important}
   .escena{height:200px}.escena .centro img{width:170px;height:170px}.escena .lado img{width:104px;height:104px}.escena .fondo img{width:78px;height:78px}
-  .vidrio{grid-template-columns:1fr 1fr;gap:10px;padding:14px 12px 0}
+  .vidrio{padding:14px 12px 0}.vidrio .sec{gap:10px}.sec-titulo{font-size:21px;margin-top:14px}
   .vidrio .modo{flex-direction:column;align-items:flex-start;padding:12px;gap:6px}
   .vidrio .modo img{width:48px;height:48px}.vidrio .modo b{font-size:19px}.vidrio .modo span{font-size:12.5px}
 }

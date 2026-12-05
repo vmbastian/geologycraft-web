@@ -461,6 +461,108 @@ async function copa(delDia = false) {
   inicio();
 }
 
+// ---------- Liga Bebé ----------
+// Todos contra todos, ida y vuelta. Con un número impar de equipos, uno descansa cada fecha.
+function fixtureIdaVuelta(n) {
+  const ids = [...Array(n).keys()];
+  if (n % 2) ids.push(-1);
+  const m = ids.length, rondas = [];
+  let arr = [...ids];
+  for (let r = 0; r < m - 1; r++) {
+    const ps = [];
+    for (let i = 0; i < m / 2; i++) {
+      const a = arr[i], b = arr[m - 1 - i];
+      if (a !== -1 && b !== -1) ps.push(r % 2 ? [b, a] : [a, b]);
+    }
+    rondas.push(ps);
+    arr = [arr[0], arr[m - 1], ...arr.slice(1, m - 1)];
+  }
+  return [...rondas, ...rondas.map((ps) => ps.map(([a, b]) => [b, a]))];
+}
+
+function tablaLigaHTML(equipos, tabla) {
+  const orden = equipos.map((e, i) => i).sort((x, y) => tabla[y].pts - tabla[x].pts
+    || (tabla[y].gf - tabla[y].gc) - (tabla[x].gf - tabla[x].gc) || tabla[y].gf - tabla[x].gf);
+  return `<table class="notas tabla-liga"><tr><td>#</td><td>Equipo</td><td>PJ</td><td>G</td><td>E</td><td>P</td><td>DG</td><td><b>Pts</b></td></tr>
+    ${orden.map((i, k) => { const t = tabla[i], dg = t.gf - t.gc;
+      return `<tr class="${i === 0 ? "mio" : ""}"><td>${k + 1}</td><td>${esc(equipos[i].nombre)}</td><td>${t.pj}</td><td>${t.g}</td><td>${t.e}</td><td>${t.p}</td><td>${dg > 0 ? "+" : ""}${dg}</td><td class="nota-n">${t.pts}</td></tr>`; }).join("")}</table>`;
+}
+
+async function ligaBebe() {
+  const rng = new Azar();
+  const { nombre, formacion } = await armarEquipo("Liga Bebé");
+  const eq = nuevoEquipo(nombre, formacion);
+  eq.soloBebes = true;
+  const usados = new Set();
+  await draftCompletoUI(eq, usados, () => rng,
+    `<div class="aviso">Liga Bebé. Solo salen Pokémon en su primera etapa. Evolucionan durante la liga si sacan nota 7 o cuando suman 3 partidos.</div>`);
+  const equipos = [eq, ...rng.sample(RIVALES, 4).map((n) =>
+    autoDraft(POOL, n, rng.choice(Object.keys(FORMACIONES)), rng, usados, 1, { soloBebes: true }))];
+  const tabla = equipos.map(() => ({ pj: 0, g: 0, e: 0, p: 0, gf: 0, gc: 0, pts: 0 }));
+  const fechas = fixtureIdaVuelta(equipos.length);
+  const col = COL.cargar();
+  COL.registrarEquipo(col, eq); COL.guardar(col);
+  const anotar = (i, gf, gc) => {
+    const t = tabla[i]; t.pj++; t.gf += gf; t.gc += gc;
+    if (gf > gc) { t.g++; t.pts += 3; } else if (gf === gc) { t.e++; t.pts += 1; } else t.p++;
+  };
+  for (let f = 0; f < fechas.length; f++) {
+    const partidos = fechas[f];
+    const mio = partidos.find(([a, b]) => a === 0 || b === 0);
+    await new Promise((ok) => {
+      pantalla(`<h2>Liga Bebé · fecha ${f + 1} de ${fechas.length}</h2>
+        <div class="vs"><div class="carta">${tablaLigaHTML(equipos, tabla)}</div>
+        <div><h3>Partidos de la fecha</h3><div class="lista-j">${partidos.map(([a, b]) => `<div class="it" style="grid-template-columns:1fr auto 1fr">
+          <b>${esc(equipos[a].nombre)}</b><span>vs</span><b style="text-align:right">${esc(equipos[b].nombre)}</b></div>`).join("")}</div>
+          ${mio ? "" : `<div class="aviso">Te toca fecha libre. Tus jugadores descansan.</div>`}
+          <div class="fila" style="margin-top:14px"><button class="btn acento" id="ok">${mio ? "Ir a mi partido" : "Ver los resultados"}</button></div></div></div>`);
+      $("#ok").onclick = ok;
+    });
+    const resultados = [];
+    for (const [a, b] of partidos) {
+      const esMio = a === 0 || b === 0;
+      if (esMio) await prePartido(equipos[a], equipos[b], { titulo: `Fecha ${f + 1} · Liga Bebé` });
+      const res = simular(equipos[a], equipos[b], rng);
+      anotar(a, res.goles[0], res.goles[1]); anotar(b, res.goles[1], res.goles[0]);
+      const evos = [...revisarEvoluciones(POR_ID, equipos[a], res, rng).map((e) => ({ ...e, eq: equipos[a] })),
+        ...revisarEvoluciones(POR_ID, equipos[b], res, rng).map((e) => ({ ...e, eq: equipos[b] }))];
+      resultados.push({ a, b, res, evos });
+      if (esMio) {
+        const lado = a === 0 ? "A" : "B";
+        const nuevas = COL.registrarPartido(col, res, lado);
+        const propias = evos.filter((e) => e.eq === eq);
+        if (propias.length) COL.dar(col, "evolucion", nuevas);
+        COL.guardar(col);
+        const extra = propias.map((e) => `<div class="aviso">${img(e.despues, 'style="width:48px;height:48px;vertical-align:middle"')} ${esc(e.texto)}</div>`).join("") + insigniasHTML(nuevas);
+        await verPartido(res, equipos[a], equipos[b], { titulo: `Fecha ${f + 1}`, extraFinal: extra });
+      }
+    }
+    COL.registrarEquipo(col, eq); COL.guardar(col);
+    await new Promise((ok) => {
+      const evosOtros = resultados.flatMap((r) => r.evos.filter((e) => e.eq !== eq));
+      pantalla(`<h2>Resultados · fecha ${f + 1}</h2>
+        <div class="vs"><div><div class="lista-j">${resultados.map(({ a, b, res }) => `<div class="it" style="grid-template-columns:1fr auto 1fr">
+          <b>${esc(equipos[a].nombre)}</b><span class="nota-n">${res.goles[0]} - ${res.goles[1]}</span><b style="text-align:right">${esc(equipos[b].nombre)}</b></div>`).join("")}</div>
+          ${evosOtros.length ? `<h3 style="margin-top:14px">Evoluciones en otros equipos</h3>${evosOtros.map((e) => `<div class="nota">${img(e.despues, 'style="width:36px;height:36px;vertical-align:middle"')} ${esc(e.eq.nombre)}. ${esc(e.antes.n)} evolucionó a ${esc(e.despues.n)}.</div>`).join("")}` : ""}</div>
+        <div class="carta">${tablaLigaHTML(equipos, tabla)}</div></div>
+        <div class="fila" style="margin-top:14px"><button class="btn acento" id="ok">${f + 1 < fechas.length ? "Siguiente fecha" : "Ver la tabla final"}</button></div>`);
+      $("#ok").onclick = ok;
+    });
+  }
+  const orden = equipos.map((e, i) => i).sort((x, y) => tabla[y].pts - tabla[x].pts
+    || (tabla[y].gf - tabla[y].gc) - (tabla[x].gf - tabla[x].gc) || tabla[y].gf - tabla[x].gf);
+  const campeon = equipos[orden[0]];
+  const nuevas = [];
+  if (orden[0] === 0) COL.dar(col, "liga_bebe", nuevas);
+  COL.guardar(col);
+  enJuego = false;
+  pantalla(`<div class="hero"><div><h1>🏆 ${esc(campeon.nombre)}</h1><p>${orden[0] === 0 ? "¡Campeón de la Liga Bebé!" : `Campeón de la Liga Bebé. Terminaste en el puesto ${orden.indexOf(0) + 1}.`}</p></div></div>
+    ${insigniasHTML(nuevas)}
+    <div class="vs"><div><h3>Así terminó tu equipo</h3>${canchaHTML(eq)}${bancaHTML(eq)}</div><div class="carta">${tablaLigaHTML(equipos, tabla)}</div></div>
+    <div class="fila" style="margin-top:14px"><button class="btn acento" id="ok">Volver al inicio</button></div>`);
+  $("#ok").onclick = inicio;
+}
+
 // ---------- Copa en vivo ----------
 const VIDAS = 10;
 const dano = (dif, ronda, penales) => (penales ? 1 : 1 + Math.min(3, dif)) + (ronda >= 5 ? 1 : 0) + (ronda >= 9 ? 1 : 0);
@@ -619,16 +721,19 @@ function inicio() {
         <div style="position:absolute;left:calc(50% + 48px);bottom:0">${BALON_SVG}</div>
       </div>
       <div class="vidrio">
-        ${modo("amistoso", 25, "Amistoso", "Draft y partido contra la CPU.")}
-        ${modo("copa", 445, "Copa roguelike", "Cinco eliminatorias, recompensas y evoluciones.")}
-        ${modo("dia", 249, "Copa del día", "La misma copa para todos hoy.")}
-        ${modo("vivo", 94, "Copa en vivo", "De 2 a 8 jugadores, con vidas.")}
-        ${modo("coleccion", 143, "Mi colección", "Pokédex, shinies e insignias.")}
-        ${modo("ajustes", 137, "Ajustes", "Sprites, relato y velocidad.")}
+        <div class="sec">${modo("amistoso", 25, "Amistoso", "Draft y partido contra la CPU.")}
+          ${modo("dia", 249, "Copa del día", "La misma copa para todos hoy.")}</div>
+        <h3 class="sec-titulo">Copas</h3>
+        <div class="sec">${modo("copa", 445, "Copa roguelike", "Cinco eliminatorias, recompensas y canteranos.")}
+          ${modo("liga", 172, "Liga Bebé", "5 equipos, ida y vuelta. Tus bebés evolucionan partido a partido.")}</div>
+        <h3 class="sec-titulo">Online</h3>
+        <div class="sec">${modo("vivo", 94, "Copa en vivo", "De 2 a 8 jugadores con vidas. Por ahora en el mismo dispositivo.")}</div>
+        <div class="pildoras"><button class="pildora" data-m="coleccion">${img(POR_ID.get(143))} Mi colección</button>
+          <button class="pildora" data-m="ajustes">${img(POR_ID.get(137))} Ajustes</button></div>
       </div>
     </section>`);
-  const acciones = { amistoso, copa: () => copa(false), dia: () => copa(true), vivo: copaVivo, coleccion, ajustes };
-  const juegos = ["amistoso", "copa", "dia", "vivo"];
+  const acciones = { amistoso, copa: () => copa(false), dia: () => copa(true), liga: ligaBebe, vivo: copaVivo, coleccion, ajustes };
+  const juegos = ["amistoso", "copa", "dia", "liga", "vivo"];
   $$("[data-m]").forEach((b) => (b.onclick = () => { enJuego = juegos.includes(b.dataset.m); acciones[b.dataset.m](); }));
 }
 
@@ -643,6 +748,8 @@ document.getElementById("ir-inicio").onclick = () => {
     const datos = await (await fetch("data/pokemon.json")).json();
     ESTILOS = datos.estilos; POOL = datos.pokemon;
     POR_ID = new Map(POOL.map((p) => [p.id, p]));
+    const destinos = new Set(POOL.flatMap((p) => p.evo || []));
+    for (const p of POOL) p.bebe = !!p.evo && !destinos.has(p.id);   // primera etapa evolutiva
     inicio();
   } catch (e) {
     pantalla(`<div class="aviso">No se pudieron cargar los datos. Recarga la página.</div>`);
