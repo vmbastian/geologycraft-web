@@ -215,3 +215,8 @@ table.notas img{width:34px;height:34px;object-fit:contain;image-rendering:pixela
   background:radial-gradient(circle,rgba(255,215,60,.55),rgba(255,215,60,0) 70%);animation:flash 1.6s ease-out forwards}
 @keyframes flash{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0}}
 .ver-cancha{margin-left:auto}
+
+.banca .dt{display:flex;flex-direction:column;align-items:center;margin-right:6px}
+.banca .dt img{width:64px;height:64px;object-fit:contain;image-rendering:pixelated}
+.banca .dt span{font-size:11px;font-weight:600;color:var(--suave);max-width:90px;text-align:center;line-height:1.1}
+.estilo .muestras img[src*="trainers"]{width:64px;height:64px}

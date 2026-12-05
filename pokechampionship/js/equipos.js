@@ -140,3 +140,136 @@ export function sortearClubes(rng, k, region = null) {
 }
 
 export const procedencia = (eq) => (eq.ciudad ? `${eq.ciudad} · ${eq.region}` : "");
+
+// Pokémon emblema y entrenador de cada club. Los clubes con líder de gimnasio (o figura de la región)
+// son más difíciles. El equipo se arma alrededor del tipo del líder.
+// s = nombre del sprite de entrenador en Pokémon Showdown
+const L = (n, s, t) => ({ n, s, t });
+export const CLUB_INFO = {
+  // Kanto
+  "Pueblo Paleta": { e: [6, 9, 3] },
+  "Ciudad Verde": { e: [112, 34], l: L("Giovanni", "giovanni", "ground") },
+  "Ciudad Plateada": { e: [95, 76], l: L("Brock", "brock", "rock") },
+  "Ciudad Celeste": { e: [121], l: L("Misty", "misty", "water") },
+  "Ciudad Carmín": { e: [26, 101], l: L("Teniente Surge", "ltsurge", "electric") },
+  "Pueblo Lavanda": { e: [94] },
+  "Ciudad Azulona": { e: [45, 71], l: L("Erika", "erika", "grass") },
+  "Ciudad Fucsia": { e: [110, 89], l: L("Koga", "koga", "poison") },
+  "Ciudad Azafrán": { e: [65, 122], l: L("Sabrina", "sabrina", "psychic") },
+  "Isla Canela": { e: [59, 467], l: L("Blaine", "blaine", "fire") },
+  // Johto
+  "Pueblo Primavera": { e: [157] },
+  "Ciudad Cerezo": { e: [164] },
+  "Ciudad Malva": { e: [18], l: L("Pegaso", "falkner", "flying") },
+  "Pueblo Azalea": { e: [212], l: L("Antón", "bugsy", "bug") },
+  "Ciudad Trigal": { e: [241], l: L("Blanca", "whitney", "normal") },
+  "Ciudad Iris": { e: [94, 250], l: L("Morti", "morty", "ghost") },
+  "Ciudad Olivo": { e: [208, 181], l: L("Yasmina", "jasmine", "steel") },
+  "Ciudad Orquídea": { e: [62], l: L("Aníbal", "chuck", "fighting") },
+  "Pueblo Caoba": { e: [473], l: L("Fredo", "pryce", "ice") },
+  "Ciudad Endrino": { e: [230, 149], l: L("Débora", "clair", "dragon") },
+  // Hoenn
+  "Villa Raíz": { e: [257] },
+  "Pueblo Escaso": { e: [264] },
+  "Ciudad Petalia": { e: [289], l: L("Norman", "norman", "normal") },
+  "Ciudad Férrica": { e: [476], l: L("Petra", "roxanne", "rock") },
+  "Pueblo Azuliza": { e: [297], l: L("Marcial", "brawly", "fighting") },
+  "Ciudad Portual": { e: [319] },
+  "Ciudad Malvalona": { e: [462, 310], l: L("Erico", "wattson", "electric") },
+  "Pueblo Verdegal": { e: [301] },
+  "Pueblo Lavacalda": { e: [324], l: L("Candela", "flannery", "fire") },
+  "Pueblo Pardal": { e: [330] },
+  "Ciudad Arborada": { e: [334, 227], l: L("Alana", "winona", "flying") },
+  "Ciudad Calagua": { e: [321] },
+  "Ciudad Algaria": { e: [337, 338], l: L("Vito y Leti", "tate", "psychic") },
+  "Arrecípolis": { e: [350], l: L("Plubio", "wallace", "water") },
+  "Pueblo Oromar": { e: [369] },
+  "Ciudad Colosalia": { e: [376], l: L("Máximo", "steven", "steel") },
+  // Sinnoh
+  "Pueblo Hojaverde": { e: [392] },
+  "Pueblo Arena": { e: [398] },
+  "Ciudad Jubileo": { e: [424] },
+  "Ciudad Pirita": { e: [409], l: L("Roco", "roark", "rock") },
+  "Pueblo Aromaflor": { e: [421] },
+  "Ciudad Vetusta": { e: [407], l: L("Gardenia", "gardenia", "grass") },
+  "Pueblo Sosiego": { e: [201] },
+  "Ciudad Corazón": { e: [429], l: L("Fantina", "fantina", "ghost") },
+  "Ciudad Rocavelo": { e: [448], l: L("Brega", "maylene", "fighting") },
+  "Ciudad Pradera": { e: [419], l: L("Mananti", "crasherwake", "water") },
+  "Pueblo Caelestis": { e: [445], l: L("Cintia", "cynthia", "dragon") },
+  "Ciudad Canal": { e: [411], l: L("Acerón", "byron", "steel") },
+  "Ciudad Puntaneva": { e: [478], l: L("Inverna", "candice", "ice") },
+  "Ciudad Marina": { e: [405], l: L("Lectro", "volkner", "electric") },
+  // Teselia
+  "Pueblo Arcilla": { e: [503] },
+  "Pueblo Terracota": { e: [571] },
+  "Ciudad Gres": { e: [512, 514, 516], l: L("Millo, Zeo y Maíz", "cilan", "grass") },
+  "Ciudad Esmalte": { e: [505], l: L("Aloe", "lenora", "normal") },
+  "Ciudad Porcelana": { e: [542], l: L("Camus", "burgh", "bug") },
+  "Ciudad Mayólica": { e: [523, 587], l: L("Camila", "elesa", "electric") },
+  "Ciudad Fayenza": { e: [530], l: L("Yakón", "clay", "ground") },
+  "Ciudad Loza": { e: [581], l: L("Gerania", "skyla", "flying") },
+  "Ciudad Teja": { e: [614], l: L("Junco", "brycen", "ice") },
+  "Ciudad Caolín": { e: [612], l: L("Lirio", "drayden", "dragon") },
+  "Pueblo Ladrillo": { e: [646] },
+  "Pueblo Arenisca": { e: [594] },
+  "Ciudad Negra": { e: [644] },
+  "Ciudad Engobe": { e: [508], l: L("Cheren", "cheren", "normal") },
+  "Ciudad Hormigón": { e: [545], l: L("Hiedra", "roxie", "poison") },
+  "Pueblo Ocre": { e: [586] },
+  "Pueblo Chamota": { e: [621] },
+  "Ciudad Marga": { e: [565, 593], l: L("Ciprián", "marlon", "water") },
+  // Kalos
+  "Pueblo Boceto": { e: [658] },
+  "Pueblo Acuarela": { e: [663] },
+  "Ciudad Novarte": { e: [666], l: L("Violeta", "viola", "bug") },
+  "Ciudad Luminalia": { e: [695], l: L("Lem", "clemont", "electric") },
+  "Pueblo Petroglifo": { e: [699] },
+  "Ciudad Relieve": { e: [697], l: L("Lino", "grant", "rock") },
+  "Ciudad Yantra": { e: [448], l: L("Corelia", "korrina", "fighting") },
+  "Ciudad Témpera": { e: [673], l: L("Amaro", "ramos", "grass") },
+  "Ciudad Romantis": { e: [700], l: L("Valeria", "valerie", "fairy") },
+  "Ciudad Fluxus": { e: [678], l: L("Ástrid", "olympia", "psychic") },
+  "Ciudad Fractal": { e: [713], l: L("Édel", "wulfric", "ice") },
+  "Pueblo Crómlech": { e: [681] },
+  // Alola
+  "Pueblo Lilii": { e: [740], l: L("Kaudan", "hala", "fighting") },
+  "Ciudad Hauoli": { e: [727] },
+  "Pueblo Ohana": { e: [750] },
+  "Ciudad Konikoni": { e: [745], l: L("Mayla", "olivia", "rock") },
+  "Pueblo Po": { e: [768], l: L("Guzmán", "guzma", "bug") },
+  // Galar
+  "Pueblo Yarda": { e: [815] },
+  "Ciudad Pistón": { e: [851], l: L("Naboru", "kabu", "fire") },
+  "Pueblo Hoyuelo": { e: [830], l: L("Percy", "milo", "grass") },
+  "Pueblo Amura": { e: [834], l: L("Cathy", "nessa", "water") },
+  "Ciudad Artejo": { e: [884], l: L("Roy", "raihan", "dragon") },
+  "Pueblo Ladera": { e: [68], l: L("Judith", "bea", "fighting") },
+  "Pueblo Plié": { e: [869], l: L("Sally", "opal", "fairy") },
+  "Pueblo Auriga": { e: [839], l: L("Morris", "gordie", "rock") },
+  "Pueblo Crampón": { e: [862], l: L("Nerio", "piers", "dark") },
+  "Ciudad Puntera": { e: [6], l: L("Lionel", "leon", "fire") },
+  // Paldea
+  "Pueblo Cahíz": { e: [908] },
+  "Pueblo Pirotín": { e: [918], l: L("Araceli", "katy", "bug") },
+  "Pueblo Altamía": { e: [185], l: L("Brais", "brassius", "grass") },
+  "Ciudad Leudal": { e: [939], l: L("e-Nigma", "iono", "electric") },
+  "Ciudad Cántara": { e: [976], l: L("Fuco", "kofu", "water") },
+  "Pueblo Veta": { e: [934] },
+  "Pueblo Mestura": { e: [982], l: L("Laureano", "larry", "normal") },
+  "Pueblo Hozkailu": { e: [849], l: L("Lima", "ryme", "ghost") },
+  "Pueblo Alforno": { e: [671], l: L("Tuli", "tulip", "psychic") },
+};
+
+export const infoClub = (ciudad) => CLUB_INFO[ciudad] || {};
+
+// Protagonistas de los juegos para elegir como entrenador propio (sprites de Showdown)
+export const ENTRENADORES = [
+  ["red", "Rojo"], ["leaf", "Hoja"], ["ethan", "Eco"], ["lyra", "Lira"], ["brendan", "Bruno"], ["may", "Aura"],
+  ["lucas", "León"], ["dawn", "Maya"], ["hilbert", "Lucho"], ["hilda", "Liza"], ["nate", "Rizzo"], ["rosa", "Nanci"],
+  ["calem", "Kalm"], ["serena", "Serena"], ["elio", "Elio"], ["selene", "Selene"], ["victor", "Victor"],
+  ["gloria", "Gloria"], ["florian", "Florian"], ["juliana", "Juliana"],
+  ["acetrainer", "Entrenador Guay"], ["acetrainerf", "Entrenadora Guay"], ["youngster", "Joven"], ["lass", "Chica"],
+  ["hiker", "Montañero"], ["scientist", "Científico"], ["blackbelt", "Karateka"], ["swimmer", "Nadador"],
+];
+export const urlEntrenador = (s) => `https://play.pokemonshowdown.com/sprites/trainers/${s}.png`;

@@ -59,7 +59,12 @@ export function ofrecer(pool, eq, usados, rng, { rol = null, excluir = [], cante
     else cand = base;
   }
   if (!cand.length) cand = base;
-  let p = { ...rng.choices(cand, cand.map((x) => (x.leg ? PESO_LEGENDARIO : 1))) };
+  // tope de un legendario por equipo
+  const yaLegendario = [...eq.casillas.filter((c) => c.jug).map((c) => c.jug.p), ...eq.banca.map((b) => b.p)].some((p) => p.leg);
+  if (yaLegendario) { const sin = cand.filter((p) => !p.leg); if (sin.length) cand = sin; }
+  // los clubes con líder prefieren Pokémon de su tipo
+  const peso = (x) => (x.leg ? PESO_LEGENDARIO : 1) * (eq.tipoPref && x.t.includes(eq.tipoPref) ? 5 : 1);
+  let p = { ...rng.choices(cand, cand.map(peso)) };
   if (rng.random() < SHINY_PROB) p = volverShiny(p);
   const x = rng.random();
   p.pie = x < PROB_AMBIDIESTRO ? "A" : x < PROB_AMBIDIESTRO + PROB_ZURDO ? "Z" : "D";
@@ -84,15 +89,24 @@ export function nuevaOferta(pool, eq, usados, rngDe) {
   return ofrecer(pool, eq, usados, rngDe(eq));
 }
 
-export function autoDraft(pool, nombre, formacion, rng, usados, calidad = 1, { soloBebes = false } = {}) {
+export function autoDraft(pool, nombre, formacion, rng, usados, calidad = 1, { soloBebes = false, emblemas = [], tipoPref = null } = {}) {
   const eq = nuevoEquipo(nombre, formacion);
   eq.soloBebes = soloBebes;
+  eq.tipoPref = tipoPref;
   const mejorCasilla = (p) => libres(eq).reduce((b, i) => (ratingEn(p, eq.casillas[i], pie(p)) > ratingEn(p, eq.casillas[b], pie(p)) ? i : b), libres(eq)[0]);
   const cands = [];
   for (let i = 0; i < ARQUEROS_OFRECIDOS + calidad - 1; i++) cands.push(ofrecer(pool, eq, usados, rng, { rol: "POR", excluir: cands.map((c) => c.id) }));
   const arq = cands.reduce((b, p) => (p.aj.POR > b.aj.POR ? p : b));
   usados.add(arq.id);
   colocar(eq, casillaArquero(eq), arq);
+  // Pokémon emblema del club, cada uno en la casilla donde más rinde
+  for (const base of emblemas) {
+    if (!base || usados.has(base.id) || !libres(eq).length) continue;
+    const x = rng.random();
+    const p = { ...base, pie: x < PROB_AMBIDIESTRO ? "A" : x < PROB_AMBIDIESTRO + PROB_ZURDO ? "Z" : "D", emblema: true };
+    usados.add(p.id);
+    colocar(eq, mejorCasilla(p), p);
+  }
   while (libres(eq).length) {
     const ofertas = Array.from({ length: calidad }, () => ofrecer(pool, eq, usados, rng));
     const p = ofertas.reduce((b, o) => (ratingEn(o, eq.casillas[mejorCasilla(o)], "D") > ratingEn(b, eq.casillas[mejorCasilla(b)], "D") ? o : b));

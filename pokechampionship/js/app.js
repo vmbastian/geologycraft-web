@@ -6,16 +6,33 @@ import * as COL from "./coleccion.js";
 import { PIES, TAM_BANCA, aBanca, autoDraft, casillaArquero, colocar, draftCompleto, esFinal, libres, nombreCorto,
   nuevaOferta, nuevoEquipo, ofertasArquero, ofrecer, pie, ratingEn, revisarEvoluciones, valoracion } from "./draft.js";
 import { filtrar, simular } from "./partido.js";
-import { REGIONES, procedencia, sortearClubes } from "./equipos.js";
+import { ENTRENADORES, REGIONES, infoClub, procedencia, sortearClubes, urlEntrenador } from "./equipos.js";
 
 const app = document.getElementById("app");
 
 // Arma un equipo de la CPU para un club de ciudad
+// Los clubes con líder de gimnasio eligen mejor (más calidad) y prefieren Pokémon de su tipo.
 function equipoClub(club, rng, usados, calidad = 1, opts = {}) {
-  const eq = autoDraft(POOL, club.n, rng.choice(Object.keys(FORMACIONES)), rng, usados, calidad, opts);
+  const info = infoClub(club.c);
+  const emblemas = (info.e || []).map((id) => POR_ID.get(opts.soloBebes ? baseDe(id) : id)).filter(Boolean);
+  const cal = info.l ? Math.max(2, calidad + 1) : calidad;
+  const eq = autoDraft(POOL, club.n, rng.choice(Object.keys(FORMACIONES)), rng, usados, cal,
+    { ...opts, emblemas, tipoPref: info.l ? info.l.t : null });
   eq.ciudad = club.c; eq.region = club.r;
+  if (info.l) { eq.entrenador = info.l.s; eq.dt = info.l.n; eq.lider = info.l; }
   return eq;
 }
+// Primera etapa evolutiva de un Pokémon (para la Liga Bebé)
+let PREVIA = new Map();
+function baseDe(id) { let x = id; while (PREVIA.has(x)) x = PREVIA.get(x); return x; }
+// Tu entrenador
+function miEntrenador(eq) {
+  const [s, n] = ENTRENADORES.find(([k]) => k === CONFIG.entrenador) || ENTRENADORES[0];
+  eq.entrenador = s; eq.dt = n;
+  return eq;
+}
+const SILUETA = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'><circle cx='40' cy='24' r='14' fill='%23889'/><path d='M14 76c2-22 14-32 26-32s24 10 26 32z' fill='%23889'/></svg>`).replace(/%2523/g, "%23").replace(/'/g, "%27");
+const imgEntrenador = (s, extra = "") => `<img src="${urlEntrenador(s)}" alt="" ${extra} onerror="this.onerror=null;this.src='${SILUETA}'">`;
 let POOL = [], POR_ID = new Map(), ESTILOS = [];
 let enJuego = false;   // para avisar antes de abandonar una partida
 
@@ -117,7 +134,8 @@ function canchaHTML(eq, { oferta = null, clic = false, colorBase = "var(--a)" } 
   }).join("");
   return `<div class="cancha">${lineas}${slots}</div>`;
 }
-const bancaHTML = (eq) => `<div class="banca"><b style="font-size:14px">Banca</b>${Array.from({ length: TAM_BANCA }, (_, i) => {
+const bancaHTML = (eq) => `<div class="banca">${eq.entrenador ? `<div class="dt" title="${esc(eq.dt || "")}">${imgEntrenador(eq.entrenador)}<span>DT ${esc(eq.dt || "")}</span></div>` : ""}
+  <b style="font-size:14px">Banca</b>${Array.from({ length: TAM_BANCA }, (_, i) => {
   const b = eq.banca[i];
   return `<div class="s" title="${b ? esc(b.p.n) : "Libre"}">${b ? img(b.p) : ""}</div>`;
 }).join("")}</div>`;
@@ -222,7 +240,7 @@ function prePartido(A, B, { titulo = "Previa del partido", boton = "Jugar el par
     const vA = valoracion(A), vB = valoracion(B);
     pantalla(`<h2>${titulo}</h2>${extra}
       <div class="vs"><div><h3 class="marca-a">${esc(A.nombre)} · ${A.formacion} · rating ${vA.TOTAL}</h3><p class="sub">${A.ciudad ? procedencia(A) : "Tu club"}</p>${canchaHTML(A)}${bancaHTML(A)}</div>
-      <div><h3 class="marca-a" style="border-color:var(--b)">${esc(B.nombre)} · ${B.formacion} · rating ${vB.TOTAL}</h3><p class="sub">${B.ciudad ? procedencia(B) : "Tu club"}</p>${canchaHTML(B, { colorBase: "var(--b)" })}${bancaHTML(B)}</div></div>
+      <div><h3 class="marca-a" style="border-color:var(--b)">${esc(B.nombre)} · ${B.formacion} · rating ${vB.TOTAL}</h3><p class="sub">${B.ciudad ? procedencia(B) : "Tu club"}${B.lider ? ` · <span class="chip leg">Club de gimnasio · DT ${esc(B.lider.n)}, tipo ${TIPOS_ES[B.lider.t]}</span>` : ""}</p>${canchaHTML(B, { colorBase: "var(--b)" })}${bancaHTML(B)}</div></div>
       <div class="fila" style="margin-top:16px">${onObjetos ? `<button class="btn sec" id="obj">Ordenar objetos</button>` : ""}<button class="btn acento" id="ok">${boton}</button></div>`);
     $("#ok").onclick = () => res();
     if (onObjetos) $("#obj").onclick = async () => { await onObjetos(); res(await prePartido(A, B, { titulo, boton, extra, onObjetos })); };
@@ -354,7 +372,7 @@ const insigniasHTML = (nuevas) => nuevas.map((k) => `<div class="aviso">★ Nuev
 async function amistoso() {
   const rng = new Azar();
   const { nombre, formacion } = await armarEquipo("Amistoso contra la CPU");
-  const eq = nuevoEquipo(nombre, formacion);
+  const eq = miEntrenador(nuevoEquipo(nombre, formacion));
   const usados = new Set();
   await draftCompletoUI(eq, usados, () => rng);
   const cpu = equipoClub(sortearClubes(rng, 1)[0], rng, usados);
@@ -418,7 +436,7 @@ async function copa(delDia = false) {
   const fecha = new Date().toISOString().slice(0, 10);
   const semilla = `copa-del-dia-${fecha}`;
   const { nombre, formacion } = await armarEquipo(delDia ? `Copa del día · ${fecha}` : "Copa roguelike");
-  const eq = nuevoEquipo(nombre, formacion);
+  const eq = miEntrenador(nuevoEquipo(nombre, formacion));
   eq.canteranos = true;
   const usados = new Set();
   const rngDe = delDia ? (e) => derivar(semilla, "oferta", e.nOferta, e.banca.length, libres(e).map((i) => e.casillas[i].rol).join()) : () => rng;
@@ -497,7 +515,7 @@ function tablaLigaHTML(equipos, tabla) {
 async function ligaBebe() {
   const rng = new Azar();
   const { nombre, formacion } = await armarEquipo("Liga Bebé");
-  const eq = nuevoEquipo(nombre, formacion);
+  const eq = miEntrenador(nuevoEquipo(nombre, formacion));
   eq.soloBebes = true;
   const usados = new Set();
   await draftCompletoUI(eq, usados, () => rng,
@@ -591,7 +609,11 @@ async function copaVivo() {
     };
     render();
   });
-  const jug = conf.map((c) => { const eq = nuevoEquipo(c.nombre, c.formacion); eq.canteranos = true; return { eq, vidas: VIDAS, inv: [], dif: 0 }; });
+  const jug = conf.map((c, i) => {
+    const eq = nuevoEquipo(c.nombre, c.formacion); eq.canteranos = true;
+    if (i === 0) miEntrenador(eq); else { const [s, n] = rng.choice(ENTRENADORES.slice(0, 20)); eq.entrenador = s; eq.dt = n; }
+    return { eq, vidas: VIDAS, inv: [], dif: 0 };
+  });
   const usados = new Set();
   let vuelta = 0;
   while (!jug.every((j) => draftCompleto(j.eq))) {
@@ -691,11 +713,15 @@ function ajustes() {
     <h3>Estilo de sprite</h3><p class="sub">Los estilos antiguos no tienen a todos los Pokémon. Los que falten se muestran con un estilo de respaldo.</p>
     <div class="estilos">${Object.entries(RUTAS).map(([k, r]) => `<button class="estilo ${CONFIG.estilo === k ? "on" : ""}" data-e="${k}">
       <div class="muestras">${muestra.map((p) => img(p, "", k)).join("")}</div><span>${r[3]}</span></button>`).join("")}</div>
+    <h3 style="margin-top:18px">Tu entrenador</h3><p class="sub">Aparece en tu banca como director técnico.</p>
+    <div class="estilos">${ENTRENADORES.map(([k, n]) => `<button class="estilo ${(CONFIG.entrenador || "red") === k ? "on" : ""}" data-t="${k}">
+      <div class="muestras">${imgEntrenador(k)}</div><span>${n}</span></button>`).join("")}</div>
     <h3 style="margin-top:18px">Relato</h3>
     <div class="fila">${[["completo", "Completo, minuto a minuto"], ["resumen", "Resumen"], ["goles", "Solo goles"]].map(([k, t]) => `<button class="btn ${CONFIG.detalle === k ? "acento" : "sec"}" data-d="${k}">${t}</button>`).join("")}</div>
     <h3 style="margin-top:18px">Velocidad del relato</h3>
     <div class="fila">${[[1, "Normal"], [2, "Rápida"], [4, "Muy rápida"]].map(([k, t]) => `<button class="btn ${CONFIG.velocidad === k ? "acento" : "sec"}" data-v="${k}">${t}</button>`).join("")}</div>`);
   $$("[data-e]").forEach((b) => (b.onclick = () => { CONFIG.estilo = b.dataset.e; guardarConfig(); ajustes(); }));
+  $$("[data-t]").forEach((b) => (b.onclick = () => { CONFIG.entrenador = b.dataset.t; guardarConfig(); ajustes(); }));
   $$("[data-d]").forEach((b) => (b.onclick = () => { CONFIG.detalle = b.dataset.d; guardarConfig(); ajustes(); }));
   $$("[data-v]").forEach((b) => (b.onclick = () => { CONFIG.velocidad = +b.dataset.v; guardarConfig(); ajustes(); }));
 }
@@ -757,6 +783,7 @@ document.getElementById("ir-inicio").onclick = () => {
     ESTILOS = datos.estilos; POOL = datos.pokemon;
     POR_ID = new Map(POOL.map((p) => [p.id, p]));
     const destinos = new Set(POOL.flatMap((p) => p.evo || []));
+    PREVIA = new Map(POOL.flatMap((p) => (p.evo || []).map((h) => [h, p.id])));
     for (const p of POOL) p.bebe = !!p.evo && !destinos.has(p.id);   // primera etapa evolutiva
     inicio();
   } catch (e) {
