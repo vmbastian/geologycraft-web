@@ -223,15 +223,79 @@ function prePartido(A, B, { titulo = "Previa del partido", boton = "Jugar el par
 
 const minutoNum = (m) => (m ? m.split("+").reduce((s, x) => s + +x, 0) : null);
 
+// Posición en la mini cancha. A ataca hacia la derecha y B hacia la izquierda.
+const posMini = (lado, c) => (lado === "A" ? [4 + c.y * 0.72, 9 + c.x * 0.82] : [96 - c.y * 0.72, 91 - c.x * 0.82]);
+
+function miniCancha(A, B) {
+  const jug = (eq, lado) => eq.casillas.map((c, i) => {
+    const [x, y] = posMini(lado, c);
+    return `<div class="mj ${lado}" data-l="${lado}" data-i="${i}" style="left:${x}%;top:${y}%" data-x="${x}" data-y="${y}">
+      ${img(c.jug.p)}<div class="sb" style="background:var(--${lado.toLowerCase()})"></div></div>`;
+  }).join("");
+  return `<div class="mini" id="mini">
+    <div class="l" style="left:50%;top:-2px;bottom:-2px;width:0"></div>
+    <div class="l" style="left:50%;top:50%;width:18%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%"></div>
+    <div class="l" style="left:-2px;top:22%;bottom:22%;width:13%"></div><div class="l" style="right:-2px;top:22%;bottom:22%;width:13%"></div>
+    <div class="arco" style="left:0"></div><div class="arco" style="right:0"></div>
+    ${jug(A, "A")}${jug(B, "B")}<div class="bal" id="bal" style="left:50%;top:50%"></div></div>`;
+}
+
+// Mueve la mini cancha según la línea del relato que se está leyendo
+function animador(res, A, B) {
+  const mini = $("#mini"), bal = $("#bal");
+  const mapa = new Map();
+  for (const [eq, lado] of [[A, "A"], [B, "B"]]) {
+    eq.casillas.forEach((c, i) => mapa.set(c.jug.p, mini.querySelector(`.mj[data-l="${lado}"][data-i="${i}"]`)));
+  }
+  let evActual = null;
+  const pos = (el) => [+el.dataset.x, +el.dataset.y];
+  const pelota = (x, y) => { bal.style.left = `${x}%`; bal.style.top = `${y}%`; };
+  const reset = () => mapa.forEach((el) => { el.classList.remove("on"); el.style.left = `${el.dataset.x}%`; el.style.top = `${el.dataset.y}%`; });
+  const avanzar = (el, dx) => { if (!el) return; el.classList.add("on"); el.style.left = `${Math.max(3, Math.min(97, +el.dataset.x + dx))}%`; };
+  return (l) => {
+    if (l.sale && l.entra) {
+      const el = mapa.get(l.sale);
+      if (el) {
+        el.querySelector("img").src = urlSprite(l.entra);
+        mapa.delete(l.sale); mapa.set(l.entra, el);
+        el.classList.remove("cambio"); void el.offsetWidth; el.classList.add("cambio");
+      }
+      return;
+    }
+    if (l.tipo === "inicio" || l.tipo === "entretiempo") { reset(); pelota(50, 50); evActual = null; return; }
+    if (l.ev === null || l.ev === undefined) return;
+    const ev = res.eventos[l.ev];
+    const dir = ev.equipo === "A" ? 1 : -1;
+    if (evActual !== l.ev) { reset(); evActual = l.ev; }
+    const crea = mapa.get(ev.crea), fin = mapa.get(ev.finaliza), def = mapa.get(ev.defiende), arq = mapa.get(ev.arquero);
+    if (l.f === "crea" && crea) { avanzar(crea, 4 * dir); pelota(...pos(crea)); }
+    else if (l.f === "duelo" && fin) { avanzar(fin, 8 * dir); if (def) def.classList.add("on"); const [x, y] = pos(fin); pelota(x + 8 * dir, y); }
+    else if (l.f === "recupera" && def) { def.classList.add("on"); pelota(...pos(def)); }
+    else if (l.f === "remate" && fin) { avanzar(fin, 12 * dir); const [, y] = pos(fin); pelota(dir > 0 ? 88 : 12, (y + 50) / 2); }
+    else if (l.f === "gol") {
+      pelota(dir > 0 ? 99 : 1, 50);
+      if (l.tipo === "gol") { const f = document.createElement("div"); f.className = "flash"; f.textContent = "¡GOL!"; mini.appendChild(f); setTimeout(() => f.remove(), 1700); }
+    } else if (l.f === "atajada" && arq) { arq.classList.add("on"); pelota(...pos(arq)); }
+  };
+}
+
 async function verPartido(res, A, B, { titulo = "", lado = "A", extraFinal = "" } = {}) {
   const lineas = filtrar(res.lineas, CONFIG.detalle);
   pantalla(`${titulo ? `<h3>${titulo}</h3>` : ""}
-    <div class="marcador"><div class="eq marca-a">${esc(A.nombre)}</div>
+    <div class="tablero"><div class="marcador"><div class="eq marca-a">${esc(A.nombre)}</div>
       <div><div class="res" id="res">0 - 0</div><div class="reloj" id="reloj">0'</div></div>
-      <div class="eq b marca-b">${esc(B.nombre)}</div></div>
+      <div class="eq b marca-b">${esc(B.nombre)}</div></div>${miniCancha(A, B)}</div>
     <div class="controles">${[1, 2, 4].map((v) => `<button class="btn sec ${CONFIG.velocidad === v ? "on" : ""}" data-v="${v}">x${v}</button>`).join("")}
-      <button class="btn sec" id="saltar">Saltar al final</button></div>
+      <button class="btn sec" id="saltar">Saltar al final</button>
+      <button class="btn sec ver-cancha" id="vercancha">${CONFIG.sinCancha ? "Mostrar cancha" : "Ocultar cancha"}</button></div>
     <div class="relato" id="relato"></div><div id="fin"></div>`);
+  if (CONFIG.sinCancha) $("#mini").classList.add("oculta");
+  $("#vercancha").onclick = () => {
+    CONFIG.sinCancha = !CONFIG.sinCancha; guardarConfig();
+    $("#mini").classList.toggle("oculta", CONFIG.sinCancha);
+    $("#vercancha").textContent = CONFIG.sinCancha ? "Mostrar cancha" : "Ocultar cancha";
+  };
+  const animar = animador(res, A, B);
   const ctl = { saltar: false };
   $$("[data-v]").forEach((b) => (b.onclick = () => { CONFIG.velocidad = +b.dataset.v; guardarConfig(); $$("[data-v]").forEach((x) => x.classList.toggle("on", x === b)); }));
   $("#saltar").onclick = () => { ctl.saltar = true; };
@@ -253,12 +317,12 @@ async function verPartido(res, A, B, { titulo = "", lado = "A", extraFinal = "" 
     d.className = `lin ${l.lado || ""} ${clase}`;
     d.innerHTML = `${l.m !== null && l.tipo !== "marcador" ? `<span class="m">${l.m}'</span>` : ""}<span>${esc(l.t)}</span>`;
     cont.appendChild(d);
-    if (!ctl.saltar) d.scrollIntoView({ block: "end", behavior: "smooth" });
+    if (!ctl.saltar) { animar(l); d.scrollIntoView({ block: "end", behavior: "smooth" }); }
     await esperar(0.5 + l.t.length / 40);
   }
   resEl.textContent = `${res.goles[0]} - ${res.goles[1]}` + (res.penales ? ` (${res.penales[0]}-${res.penales[1]} p)` : "");
   reloj.textContent = "Final";
-  $(".controles").remove();
+  $$(".controles [data-v], #saltar").forEach((b) => b.remove());
   const [ladoFig, fig] = res.figura;
   const tabla = (L) => `<table class="notas">${res.jugadores.filter(([x]) => x === L).map(([, j]) =>
     `<tr><td>${img(j.p)}</td><td>${j.c.etq} ${esc(nombreCorto(j.p))}${j.titular ? "" : " <small>(entró)</small>"}</td>
@@ -527,21 +591,42 @@ function ajustes() {
 }
 
 // ---------- Inicio ----------
+const BALON_SVG = `<svg class="balon-esc" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#fff" stroke="#111" stroke-width="4"/>
+  <polygon points="50,30 68,43 61,64 39,64 32,43" fill="#111"/><g stroke="#111" stroke-width="4" fill="none">
+  <path d="M50 30V8M68 43l20-8M61 64l13 18M39 64L26 82M32 43l-20-8"/></g></svg>`;
+// Pokémon que salen en la portada. Se sortean en cada visita.
+const PORTADA = [25, 445, 448, 6, 658, 94, 143, 150, 384, 257, 815, 812, 818, 133, 448, 700, 778, 887, 1007, 249];
+const arte = (p) => `<img src="${BASE}other/official-artwork/${p.id}.png" alt="${esc(p.n)}" loading="lazy">`;
+
 function inicio() {
   enJuego = false;
-  const destacados = [25, 445, 681, 6].map((i) => POR_ID.get(i)).filter(Boolean);
+  const r = new Azar();
+  const ids = r.sample([...new Set(PORTADA)].filter((i) => POR_ID.has(i) && i !== 25), 4);
+  const [p1, p2, p3, p4] = ids.map((i) => POR_ID.get(i));
+  const pika = POR_ID.get(25);
+  const nubes = [[6, 18, 160, 46], [38, 8, 220, 60], [70, 26, 180, 48], [88, 6, 140, 40], [22, 52, 120, 30]]
+    .map(([x, y, w, h]) => `<div class="nube" style="left:${x}%;top:${y}px;width:${w}px;height:${h}px"></div>`).join("");
   const modo = (id, spriteId, titulo, texto) => `<button class="modo" data-m="${id}">${img(POR_ID.get(spriteId))}<div><b>${titulo}</b><span>${texto}</span></div></button>`;
-  pantalla(`<div class="hero"><div><h1>Trofeo de Campeones</h1>
-      <p>Arma un equipo de 11 Pokémon casilla por casilla, con arquero, banca, pie hábil y objetos. Después mira el partido relatado minuto a minuto.</p></div>
-      <div class="sprites">${destacados.map((p) => img(p)).join("")}</div></div>
-    <div class="grid modos">
-      ${modo("amistoso", 25, "Amistoso", "Draft y partido contra la CPU.")}
-      ${modo("copa", 445, "Copa roguelike", "Cinco eliminatorias. Recompensas, canteranos y evoluciones.")}
-      ${modo("dia", 249, "Copa del día", "La misma copa para todos hoy. Compara con tus amigos.")}
-      ${modo("vivo", 94, "Copa en vivo", "De 2 a 8 jugadores en este dispositivo, con vidas.")}
-      ${modo("coleccion", 143, "Mi colección", "Pokédex, shinies e insignias.")}
-      ${modo("ajustes", 137, "Ajustes", "Estilo de sprite, relato y velocidad.")}
-    </div>`);
+  pantalla(`<section class="estadio">
+      <div class="capa" style="top:0;height:150px">${nubes}</div>
+      <div class="capa techo"></div><div class="capa gradas"></div><div class="capa pasto"></div>
+      <div class="titulo"><h1>Trofeo de Campeones</h1>
+        <p>Arma tu once Pokémon casilla por casilla y mira el partido relatado minuto a minuto.</p></div>
+      <div class="escena">
+        <div class="pk fondo" style="left:14%">${arte(p3)}</div><div class="pk fondo" style="left:86%">${arte(p4)}</div>
+        <div class="pk lado" style="left:28%">${arte(p1)}</div><div class="pk lado" style="left:72%">${arte(p2)}</div>
+        <div class="pk centro" style="left:50%">${arte(pika)}</div>
+        <div style="position:absolute;left:calc(50% + 48px);bottom:0">${BALON_SVG}</div>
+      </div>
+      <div class="vidrio">
+        ${modo("amistoso", 25, "Amistoso", "Draft y partido contra la CPU.")}
+        ${modo("copa", 445, "Copa roguelike", "Cinco eliminatorias, recompensas y evoluciones.")}
+        ${modo("dia", 249, "Copa del día", "La misma copa para todos hoy.")}
+        ${modo("vivo", 94, "Copa en vivo", "De 2 a 8 jugadores, con vidas.")}
+        ${modo("coleccion", 143, "Mi colección", "Pokédex, shinies e insignias.")}
+        ${modo("ajustes", 137, "Ajustes", "Sprites, relato y velocidad.")}
+      </div>
+    </section>`);
   const acciones = { amistoso, copa: () => copa(false), dia: () => copa(true), vivo: copaVivo, coleccion, ajustes };
   const juegos = ["amistoso", "copa", "dia", "vivo"];
   $$("[data-m]").forEach((b) => (b.onclick = () => { enJuego = juegos.includes(b.dataset.m); acciones[b.dataset.m](); }));

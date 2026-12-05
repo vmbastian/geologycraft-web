@@ -71,9 +71,10 @@ export class Partido {
     this.stats = { criticos: 0, golesCriticos: 0, evasiones: 0, remates: 0, cambios: 0, golesSuplentes: 0, golesShiny: 0, objetos: 0 };
   }
 
-  decir(m, plantilla, kw = {}, { nivel = 2, tipo = "normal", lado = null } = {}) {
+  decir(m, plantilla, kw = {}, { nivel = 2, tipo = "normal", lado = null, extra = null } = {}) {
     const texto = formato(Array.isArray(plantilla) ? this.rng.choice(plantilla) : plantilla, kw);
-    const linea = { m, t: texto, tipo, lado };
+    // ev y f conectan la línea con la jugada y su fase, para animar la cancha
+    const linea = { m, t: texto, tipo, lado, ev: this._jugada ? this._evIdx : null, f: this._jugada ? this._fase : null, ...(extra || {}) };
     if (this._jugada) this._jugada.push({ ...linea, prev: this._previa });
     else this.lineas.push({ ...linea, n: nivel, prev: false });
   }
@@ -86,6 +87,7 @@ export class Partido {
 
   llegada(m, at, de) {
     this._jugada = []; this._nivel = 0; this._previa = true; this._rematador = null;
+    this._evIdx = this.eventos.length; this._fase = "crea";
     this._ev = { min: m, equipo: at.lado };
     const golesAntes = at.goles;
     this._llegada(m, at, de);
@@ -133,6 +135,7 @@ export class Partido {
       vAt = a.at("REG"); vDe = d.at("DEF");
     }
     Object.assign(this._ev, { tipo, finaliza: a.p, finalizaXY: xy(a, true) });
+    this._fase = "duelo";
 
     const tAt = a.p.em[1];
     let ft = factorDuelo(tAt, d.tipos);
@@ -147,6 +150,7 @@ export class Partido {
     }
     let gana;
     if (d.tiene("polvo_brillo") && rng.random() < POLVO_PROB) {
+      this._fase = "recupera";
       this.objeto(m, R.OBJ_POLVO, { a: a.n, d: d.n }, L); d.nota += .15; return;
     }
     if (a.tiene("garra_rapida") && rng.random() < GARRA_PROB) {
@@ -159,6 +163,7 @@ export class Partido {
         this.decir(m, tipo === "centro" ? R.DUELO_AEREO_GANA : R.DUELO_GANA, { a: a.n, d: d.n }, L);
         if (ef >= 2 && rng.random() < .5) this.decir(m, R.EFICAZ, { d: d.n, a: a.n, t: tEs }, L);
       } else {
+        this._fase = "recupera";
         if (ef === 0) this.decir(m, R.INMUNE, { a: a.n, d: d.n }, L);
         else {
           this.decir(m, R.DUELO_PIERDE, { d: d.n }, L);
@@ -177,7 +182,7 @@ export class Partido {
     }
 
     // Remate
-    this.stats.remates++; this.subir(1); this._previa = false; this._rematador = a;
+    this.stats.remates++; this.subir(1); this._previa = false; this._rematador = a; this._fase = "remate";
     const [emN, emT, emP] = a.p.em;
     const usaEmblema = a.tiene("cinta_eleccion") || rng.random() < 0.35;
     if (usaEmblema) this.decir(m, R.EMBLEMA, { a: a.n, m: emN }, L);
@@ -192,12 +197,12 @@ export class Partido {
       if (a.tiene("lupa")) this.objeto(m, R.OBJ_LUPA, { a: a.n }, L);
       gol = true;
     } else if (rng.random() < PROB_EVASION * .75 * (g.tiene("polvo_brillo") ? 2 : 1)) {
-      this.stats.evasiones++; this.decir(m, R.ATAJADA_IMPOSIBLE, { g: g.n }, { ...L, tipo: "atajada" });
+      this.stats.evasiones++; this._fase = "atajada"; this.decir(m, R.ATAJADA_IMPOSIBLE, { g: g.n }, { ...L, tipo: "atajada" });
       this.subir(2); g.nota += .6; return;
     } else gol = rng.random() < BASE_GOL * log((q - g.at("POR")) / ESCALA_REMATE);
 
     if (gol) {
-      this.subir(2); at.goles++; a.goles++; a.nota += 1.2;
+      this.subir(2); this._fase = "gol"; at.goles++; a.goles++; a.nota += 1.2;
       if (c !== a) { c.asist++; c.nota += .5; }
       g.nota -= .4; d.nota -= .2;
       if (critico) {
@@ -209,7 +214,7 @@ export class Partido {
       this.decir(m, `${this.A.nombre} ${this.A.goles} - ${this.B.goles} ${this.B.nombre}`, {}, { tipo: "marcador" });
       de.peorDiferencia = Math.min(de.peorDiferencia, de.goles - at.goles);
     } else {
-      this.decir(m, R.ATAJADA, { g: g.n }, L); g.nota += .3;
+      this._fase = "atajada"; this.decir(m, R.ATAJADA, { g: g.n }, L); g.nota += .3;
     }
   }
 
@@ -239,7 +244,7 @@ export class Partido {
     eq.salieron.push(sale); eq.cambios++; this.stats.cambios++;
     const o = { nivel: 1, tipo: "cambio", lado: eq.lado };
     if (motivo === "lesion") this.decir(et, R.LESION, { d: sale.n }, o);
-    this.decir(et, R.CAMBIO, { eq: eq.nombre, sale: sale.n, entra: entra.n }, o);
+    this.decir(et, R.CAMBIO, { eq: eq.nombre, sale: sale.n, entra: entra.n }, { ...o, extra: { sale: sale.p, entra: entra.p } });
     this.decir(et, R.MOTIVO[motivo], { sale: sale.n }, o);
     if (entra.forma) this.decir(et, R.FORMA_ENTRA[entra.regla], { a: entra.n, f: entra.nombreForma }, o);
     return true;

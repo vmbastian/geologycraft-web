@@ -141,3 +141,68 @@ table.notas img{width:34px;height:34px;object-fit:contain;image-rendering:pixela
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
 .form-btn{border:0;border-radius:10px;background:#fff;box-shadow:0 0 0 1px var(--linea);padding:10px;font-family:var(--titulo);font-size:20px}
 .form-btn.on{background:var(--oscuro);color:#fff}
+
+/* ---------- Estadio del inicio ---------- */
+.estadio{position:relative;border-radius:22px;overflow:hidden;margin:-4px 0 0;background:linear-gradient(180deg,#3fa2ec 0,#7cc5f6 120px,#c9ecfd 240px);padding-bottom:22px;isolation:isolate}
+.estadio .capa{position:absolute;left:0;right:0;pointer-events:none}
+.nube{position:absolute;border-radius:50%;background:radial-gradient(closest-side,rgba(255,255,255,.95),rgba(255,255,255,0));filter:blur(1px)}
+.techo{top:92px;height:110px;left:-8%!important;right:-8%!important;border-radius:50% 50% 0 0/100% 100% 0 0;border-top:7px solid rgba(255,255,255,.85);background:linear-gradient(180deg,rgba(255,255,255,.18),rgba(255,255,255,0))}
+.techo:after{content:"";position:absolute;inset:14px 6% 0;border-radius:inherit;border-top:3px solid rgba(255,255,255,.55)}
+.gradas{top:150px;height:120px;left:-6%!important;right:-6%!important;border-radius:50% 50% 0 0/60% 60% 0 0;
+  background:radial-gradient(circle at 25% 40%,#e8574a 0 2px,transparent 2.5px) 0 0/14px 11px,
+  radial-gradient(circle at 70% 60%,#ffd84a 0 2px,transparent 2.5px) 3px 4px/17px 13px,
+  radial-gradient(circle at 50% 50%,#ffffff 0 1.8px,transparent 2.3px) 7px 2px/12px 10px,
+  radial-gradient(circle at 40% 30%,#4a86e0 0 2px,transparent 2.5px) 2px 6px/15px 12px,
+  linear-gradient(180deg,#53606b,#2f3a42)}
+.gradas:after{content:"";position:absolute;left:0;right:0;bottom:0;height:16px;background:#1f2a30}
+.pasto{top:262px;bottom:0;background:repeating-linear-gradient(90deg,#47a447 0 9%,#3d9a3e 9% 18%)}
+.pasto:before{content:"";position:absolute;left:8%;right:8%;top:58px;height:150px;border:4px solid rgba(255,255,255,.75);border-radius:50%}
+.pasto:after{content:"";position:absolute;left:0;right:0;top:132px;height:4px;background:rgba(255,255,255,.75)}
+.estadio .titulo{position:relative;z-index:2;padding:22px 22px 0;color:#fff;text-shadow:0 2px 0 rgba(0,40,80,.35),0 0 18px rgba(0,60,120,.35)}
+.estadio .titulo h1{font-size:46px}
+.estadio .titulo p{margin:6px 0 0;max-width:460px;font-weight:500}
+.escena{position:relative;height:250px;z-index:2;margin-top:-6px}
+.escena .pk{position:absolute;bottom:0;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center}
+.escena .pk img{object-fit:contain;filter:drop-shadow(0 6px 6px rgba(0,0,0,.25))}
+.escena .pk:after{content:"";width:70%;height:16px;border-radius:50%;background:rgba(0,0,0,.22);margin-top:-12px}
+.escena .centro img{width:230px;height:230px}
+.escena .lado img{width:140px;height:140px}
+.escena .fondo img{width:100px;height:100px}
+.escena .fondo{opacity:.95}
+.balon-esc{position:absolute;width:44px;height:44px;bottom:2px;z-index:3;filter:drop-shadow(0 4px 3px rgba(0,0,0,.3))}
+.vidrio{position:relative;z-index:3;display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));padding:16px 18px 0}
+.vidrio .modo{background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%);
+  box-shadow:0 0 0 1px rgba(255,255,255,.75),0 8px 22px rgba(0,40,10,.18)}
+.vidrio .modo:hover{background:rgba(255,255,255,.75);box-shadow:0 0 0 2px var(--acento),0 10px 26px rgba(0,40,10,.25)}
+.vidrio .modo span{color:#2b3a30}
+@media (max-width:700px){
+  .estadio .titulo h1{font-size:36px}
+  .techo{top:150px}.gradas{top:200px}.pasto{top:300px}.estadio .capa:first-child{height:200px!important}
+  .escena{height:200px}.escena .centro img{width:170px;height:170px}.escena .lado img{width:104px;height:104px}.escena .fondo img{width:78px;height:78px}
+  .vidrio{grid-template-columns:1fr 1fr;gap:10px;padding:14px 12px 0}
+  .vidrio .modo{flex-direction:column;align-items:flex-start;padding:12px;gap:6px}
+  .vidrio .modo img{width:48px;height:48px}.vidrio .modo b{font-size:19px}.vidrio .modo span{font-size:12.5px}
+}
+
+/* ---------- Mini cancha del partido ---------- */
+.tablero{position:sticky;top:58px;z-index:10}
+.tablero .marcador{position:static;border-radius:16px 16px 0 0}
+.mini{position:relative;width:100%;aspect-ratio:2.15/1;max-height:300px;overflow:hidden;border-radius:0 0 16px 16px;
+  background:repeating-linear-gradient(90deg,#3f9c40 0 10%,#378f39 10% 20%)}
+.mini.oculta{display:none}
+.mini .l{position:absolute;border:2px solid rgba(255,255,255,.6)}
+.mini .arco{position:absolute;top:42%;height:16%;width:2%;background:rgba(255,255,255,.85);border-radius:2px}
+.mj{position:absolute;width:min(44px,7.4vw);transform:translate(-50%,-62%);transition:left .6s ease,top .6s ease,transform .3s ease;z-index:2;display:flex;flex-direction:column;align-items:center}
+.mj img{width:100%;aspect-ratio:1;object-fit:contain;image-rendering:pixelated;filter:drop-shadow(0 2px 1px rgba(0,0,0,.35))}
+.mj .sb{width:70%;height:5px;border-radius:50%;margin-top:-4px}
+.mj.B img{transform:scaleX(-1)}
+.mj.on{transform:translate(-50%,-62%) scale(1.55);z-index:5}
+.mj.cambio{animation:destello .8s}
+@keyframes destello{0%,100%{filter:none}50%{filter:brightness(2.2)}}
+.bal{position:absolute;width:min(13px,2.8vw);aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);z-index:6;transition:left .55s ease-in-out,top .55s ease-in-out;
+  background:radial-gradient(circle at 50% 50%,#111 0 28%,transparent 30%),#fff;box-shadow:0 0 0 1.5px #111,0 2px 3px rgba(0,0,0,.4)}
+.flash{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:8;pointer-events:none;
+  font-family:var(--titulo);font-weight:800;font-size:clamp(36px,9vw,80px);color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35);
+  background:radial-gradient(circle,rgba(255,215,60,.55),rgba(255,215,60,0) 70%);animation:flash 1.6s ease-out forwards}
+@keyframes flash{0%{opacity:0;transform:scale(.6)}15%{opacity:1;transform:scale(1.1)}70%{opacity:1;transform:scale(1)}100%{opacity:0}}
+.ver-cancha{margin-left:auto}
