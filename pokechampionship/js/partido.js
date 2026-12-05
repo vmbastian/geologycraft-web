@@ -7,6 +7,9 @@ export const PROB_ATAQUE = 0.28;
 const EXP_POSESION = 4, ESCALA_DUELO = 9, ESCALA_REMATE = 9, BASE_GOL = 0.49;
 const PROB_CRITICO = 1 / 16, PROB_EVASION = 0.04, DESGASTE = 0.0072, CAMBIOS_MAX = 3;
 const UMBRAL_FORMA_CANSANCIO = 0.6, UMBRAL_BANCO = 0.4;
+// Ventana de cambios. Del 55' al 85'. Después del 85' solo por lesión.
+// En el entretiempo solo sale alguien que esté jugando muy mal (máximo uno por equipo).
+const CAMBIOS_DESDE = 55, CAMBIOS_HASTA = 85, AGUANTE_CAMBIO = 0.55, NOTA_CAMBIO = 5.8, NOTA_ENTRETIEMPO = 5.4;
 
 const PESO_FINALIZA = { DC: 5, EXT: 3, MCO: 3, MB: 1.5, MC: 1.5, MCD: .5, LAT: .7, DFC: .4, POR: 0 };
 const PESO_CREA = { MC: 3, MCO: 3, MB: 2.5, LAT: 2, EXT: 2, MCD: 1.5, DC: 1, DFC: .6, POR: .1 };
@@ -210,21 +213,24 @@ export class Partido {
     }
   }
 
-  revisarCambios(min, eq, et) {
-    if (eq.cambios >= CAMBIOS_MAX || !eq.banca.length) return;
+  revisarCambios(min, eq, et, entretiempo = false) {
+    if (eq.cambios >= CAMBIOS_MAX || !eq.banca.length) return false;
+    const enVentana = entretiempo || (min >= CAMBIOS_DESDE && min <= CAMBIOS_HASTA);
     const cands = [];
     for (const j of eq.cancha) {
       if (j.tocado) cands.push([100, "lesion", j]);
-      else if (min >= 55 && j.rol !== "POR") {
+      else if (entretiempo && j.rol !== "POR") {
+        if (j.nota < NOTA_ENTRETIEMPO) cands.push([100, "rendimiento", j]);
+      } else if (enVentana && j.rol !== "POR") {
         let urg = 0;
-        if (j.aguante < .4) urg += (.4 - j.aguante) * 150;
-        if (j.nota < 5.8) urg += (5.8 - j.nota) * 25;
-        if (urg > 0) cands.push([urg, j.aguante < .4 ? "cansancio" : "rendimiento", j]);
+        if (j.aguante < AGUANTE_CAMBIO) urg += (AGUANTE_CAMBIO - j.aguante) * 150;
+        if (j.nota < NOTA_CAMBIO) urg += (NOTA_CAMBIO - j.nota) * 25;
+        if (urg > 0) cands.push([urg, j.aguante < AGUANTE_CAMBIO ? "cansancio" : "rendimiento", j]);
       }
     }
-    if (!cands.length) return;
+    if (!cands.length) return false;
     const [urg, motivo, sale] = cands.reduce((b, x) => (x[0] > b[0] ? x : b));
-    if (motivo !== "lesion" && this.rng.random() > Math.min(.6, urg / 60)) return;
+    if (motivo !== "lesion" && !entretiempo && this.rng.random() > Math.min(.6, urg / 40)) return false;
     const entra = eq.banca.reduce((b, x) => (ratingEn(x.p, sale.c, x.perfil) > ratingEn(b.p, sale.c, b.perfil) ? x : b));
     eq.banca.splice(eq.banca.indexOf(entra), 1);
     entra.c = sale.c; entra.minEntrada = min;
@@ -236,6 +242,7 @@ export class Partido {
     this.decir(et, R.CAMBIO, { eq: eq.nombre, sale: sale.n, entra: entra.n }, o);
     this.decir(et, R.MOTIVO[motivo], { sale: sale.n }, o);
     if (entra.forma) this.decir(et, R.FORMA_ENTRA[entra.regla], { a: entra.n, f: entra.nombreForma }, o);
+    return true;
   }
 
   objeto(m, plantilla, kw, opts = {}) { this.stats.objetos++; this.decir(m, plantilla, kw, opts); }
@@ -258,6 +265,8 @@ export class Partido {
       if (i === 45 + add1) {
         this.decir(null, `${R.ENTRETIEMPO[0]} ${this.A.nombre} ${this.A.goles} - ${this.B.goles} ${this.B.nombre}.`, {}, { tipo: "entretiempo" });
         for (const j of [...this.A.cancha, ...this.B.cancha]) j.aguante = Math.min(1, j.aguante + .08);
+        // en el entretiempo solo se cambia a quien está jugando muy mal
+        for (const eq of [this.A, this.B]) this.revisarCambios(45, eq, "ET", true);
       }
       for (const eq of [this.A, this.B]) {
         for (const j of eq.cancha) {
