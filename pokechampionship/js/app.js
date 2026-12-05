@@ -6,8 +6,16 @@ import * as COL from "./coleccion.js";
 import { PIES, TAM_BANCA, aBanca, autoDraft, casillaArquero, colocar, draftCompleto, esFinal, libres, nombreCorto,
   nuevaOferta, nuevoEquipo, ofertasArquero, ofrecer, pie, ratingEn, revisarEvoluciones, valoracion } from "./draft.js";
 import { filtrar, simular } from "./partido.js";
+import { REGIONES, procedencia, sortearClubes } from "./equipos.js";
 
 const app = document.getElementById("app");
+
+// Arma un equipo de la CPU para un club de ciudad
+function equipoClub(club, rng, usados, calidad = 1, opts = {}) {
+  const eq = autoDraft(POOL, club.n, rng.choice(Object.keys(FORMACIONES)), rng, usados, calidad, opts);
+  eq.ciudad = club.c; eq.region = club.r;
+  return eq;
+}
 let POOL = [], POR_ID = new Map(), ESTILOS = [];
 let enJuego = false;   // para avisar antes de abandonar una partida
 
@@ -213,8 +221,8 @@ function prePartido(A, B, { titulo = "Previa del partido", boton = "Jugar el par
   return new Promise((res) => {
     const vA = valoracion(A), vB = valoracion(B);
     pantalla(`<h2>${titulo}</h2>${extra}
-      <div class="vs"><div><h3 class="marca-a">${esc(A.nombre)} · ${A.formacion} · rating ${vA.TOTAL}</h3>${canchaHTML(A)}${bancaHTML(A)}</div>
-      <div><h3 class="marca-a" style="border-color:var(--b)">${esc(B.nombre)} · ${B.formacion} · rating ${vB.TOTAL}</h3>${canchaHTML(B, { colorBase: "var(--b)" })}${bancaHTML(B)}</div></div>
+      <div class="vs"><div><h3 class="marca-a">${esc(A.nombre)} · ${A.formacion} · rating ${vA.TOTAL}</h3><p class="sub">${A.ciudad ? procedencia(A) : "Tu club"}</p>${canchaHTML(A)}${bancaHTML(A)}</div>
+      <div><h3 class="marca-a" style="border-color:var(--b)">${esc(B.nombre)} · ${B.formacion} · rating ${vB.TOTAL}</h3><p class="sub">${B.ciudad ? procedencia(B) : "Tu club"}</p>${canchaHTML(B, { colorBase: "var(--b)" })}${bancaHTML(B)}</div></div>
       <div class="fila" style="margin-top:16px">${onObjetos ? `<button class="btn sec" id="obj">Ordenar objetos</button>` : ""}<button class="btn acento" id="ok">${boton}</button></div>`);
     $("#ok").onclick = () => res();
     if (onObjetos) $("#obj").onclick = async () => { await onObjetos(); res(await prePartido(A, B, { titulo, boton, extra, onObjetos })); };
@@ -349,7 +357,7 @@ async function amistoso() {
   const eq = nuevoEquipo(nombre, formacion);
   const usados = new Set();
   await draftCompletoUI(eq, usados, () => rng);
-  const cpu = autoDraft(POOL, "CPU United", rng.choice(Object.keys(FORMACIONES)), rng, usados);
+  const cpu = equipoClub(sortearClubes(rng, 1)[0], rng, usados);
   await prePartido(eq, cpu);
   const res = simular(eq, cpu, rng);
   const col = COL.cargar();
@@ -361,8 +369,6 @@ async function amistoso() {
 
 // ---------- Copa roguelike ----------
 const RONDAS = [["Primera ronda", 1, 0], ["Octavos de final", 1, 2], ["Cuartos de final", 2, 4], ["Semifinal", 2, 6], ["Final", 3, 9]];
-const RIVALES = ["Atlético Pallet", "Sporting Celeste", "Real Azafrán", "Unión Plateada", "Deportivo Iris",
-  "Inter Endrino", "Olímpico Fucsia", "Cerúleo City", "Racing Carmín", "Galar Wanderers"];
 const ENTRENO = 3;
 
 function opcionesRecompensa(rng, inventario) {
@@ -418,14 +424,14 @@ async function copa(delDia = false) {
   const rngDe = delDia ? (e) => derivar(semilla, "oferta", e.nOferta, e.banca.length, libres(e).map((i) => e.casillas[i].rol).join()) : () => rng;
   await draftCompletoUI(eq, usados, rngDe);
   const inventario = [];
-  const rivales = (delDia ? derivar(semilla, "nombres") : rng).sample(RIVALES, RONDAS.length);
+  const rivales = sortearClubes(delDia ? derivar(semilla, "nombres") : rng, RONDAS.length);
   const col = COL.cargar();
   let huboPenales = false;
   for (let n = 1; n <= RONDAS.length; n++) {
     const [ronda, calidad, nObj] = RONDAS[n - 1];
     const nuevas = COL.registrarEquipo(col, eq);
     const rr = delDia ? derivar(semilla, "rival", n) : rng;
-    const rival = autoDraft(POOL, rivales[n - 1], rr.choice(Object.keys(FORMACIONES)), rr, delDia ? new Set() : new Set(usados), calidad);
+    const rival = equipoClub(rivales[n - 1], rr, delDia ? new Set() : new Set(usados), calidad);
     autoAsignar(rival, rr.sample(Object.keys(OBJETOS), nObj));
     await prePartido(eq, rival, { titulo: `${ronda} · Copa${delDia ? " del día" : ""}`, extra: insigniasHTML(nuevas),
       onObjetos: inventario.length ? () => asignarObjetos(eq, inventario) : null });
@@ -485,7 +491,7 @@ function tablaLigaHTML(equipos, tabla) {
     || (tabla[y].gf - tabla[y].gc) - (tabla[x].gf - tabla[x].gc) || tabla[y].gf - tabla[x].gf);
   return `<table class="notas tabla-liga"><tr><td>#</td><td>Equipo</td><td>PJ</td><td>G</td><td>E</td><td>P</td><td>DG</td><td><b>Pts</b></td></tr>
     ${orden.map((i, k) => { const t = tabla[i], dg = t.gf - t.gc;
-      return `<tr class="${i === 0 ? "mio" : ""}"><td>${k + 1}</td><td>${esc(equipos[i].nombre)}</td><td>${t.pj}</td><td>${t.g}</td><td>${t.e}</td><td>${t.p}</td><td>${dg > 0 ? "+" : ""}${dg}</td><td class="nota-n">${t.pts}</td></tr>`; }).join("")}</table>`;
+      return `<tr class="${i === 0 ? "mio" : ""}"><td>${k + 1}</td><td>${esc(equipos[i].nombre)}${equipos[i].ciudad ? `<br><small style="color:var(--suave)">${equipos[i].ciudad}</small>` : ""}</td><td>${t.pj}</td><td>${t.g}</td><td>${t.e}</td><td>${t.p}</td><td>${dg > 0 ? "+" : ""}${dg}</td><td class="nota-n">${t.pts}</td></tr>`; }).join("")}</table>`;
 }
 
 async function ligaBebe() {
@@ -496,8 +502,9 @@ async function ligaBebe() {
   const usados = new Set();
   await draftCompletoUI(eq, usados, () => rng,
     `<div class="aviso">Liga Bebé. Solo salen Pokémon en su primera etapa. Evolucionan durante la liga si sacan nota 7 o cuando suman 3 partidos.</div>`);
-  const equipos = [eq, ...rng.sample(RIVALES, 4).map((n) =>
-    autoDraft(POOL, n, rng.choice(Object.keys(FORMACIONES)), rng, usados, 1, { soloBebes: true }))];
+  const region = rng.choice(REGIONES);
+  eq.ligaRegion = region;
+  const equipos = [eq, ...sortearClubes(rng, 4, region).map((c) => equipoClub(c, rng, usados, 1, { soloBebes: true }))];
   const tabla = equipos.map(() => ({ pj: 0, g: 0, e: 0, p: 0, gf: 0, gc: 0, pts: 0 }));
   const fechas = fixtureIdaVuelta(equipos.length);
   const col = COL.cargar();
@@ -510,7 +517,7 @@ async function ligaBebe() {
     const partidos = fechas[f];
     const mio = partidos.find(([a, b]) => a === 0 || b === 0);
     await new Promise((ok) => {
-      pantalla(`<h2>Liga Bebé · fecha ${f + 1} de ${fechas.length}</h2>
+      pantalla(`<h2>Liga Bebé de ${region} · fecha ${f + 1} de ${fechas.length}</h2>
         <div class="vs"><div class="carta">${tablaLigaHTML(equipos, tabla)}</div>
         <div><h3>Partidos de la fecha</h3><div class="lista-j">${partidos.map(([a, b]) => `<div class="it" style="grid-template-columns:1fr auto 1fr">
           <b>${esc(equipos[a].nombre)}</b><span>vs</span><b style="text-align:right">${esc(equipos[b].nombre)}</b></div>`).join("")}</div>
@@ -612,7 +619,8 @@ async function copaVivo() {
     const cruces = [];
     for (let i = 0; i + 1 < vivos.length; i += 2) cruces.push([vivos[i], vivos[i + 1]]);
     if (vivos.length % 2) {
-      const f = autoDraft(POOL, `${rng.choice(RIVALES)} (CPU)`, rng.choice(Object.keys(FORMACIONES)), rng, new Set(), 1 + Math.min(2, Math.floor(ronda / 3)));
+      const f = equipoClub(sortearClubes(rng, 1)[0], rng, new Set(), 1 + Math.min(2, Math.floor(ronda / 3)));
+      f.nombre += " (CPU)";
       autoAsignar(f, rng.sample(Object.keys(OBJETOS), Math.min(14, ronda)));
       cruces.push([vivos[vivos.length - 1], { eq: f, cpu: true }]);
     }
