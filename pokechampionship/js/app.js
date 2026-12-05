@@ -6,6 +6,7 @@ import * as COL from "./coleccion.js";
 import { PIES, TAM_BANCA, aBanca, autoDraft, casillaArquero, colocar, draftCompleto, esFinal, libres, nombreCorto,
   nuevaOferta, nuevoEquipo, ofertasArquero, ofrecer, pie, ratingEn, revisarEvoluciones, valoracion } from "./draft.js";
 import { filtrar, simular } from "./partido.js";
+import * as NUBE from "./nube.js";
 import { ENTRENADORES, REGIONES, infoClub, procedencia, sortearClubes, urlEntrenador } from "./equipos.js";
 
 const app = document.getElementById("app");
@@ -444,7 +445,7 @@ async function copa(delDia = false) {
   const inventario = [];
   const rivales = sortearClubes(delDia ? derivar(semilla, "nombres") : rng, RONDAS.length);
   const col = COL.cargar();
-  let huboPenales = false;
+  let huboPenales = false, rondaFinal = 0, difTotal = 0;
   for (let n = 1; n <= RONDAS.length; n++) {
     const [ronda, calidad, nObj] = RONDAS[n - 1];
     const nuevas = COL.registrarEquipo(col, eq);
@@ -455,6 +456,8 @@ async function copa(delDia = false) {
       onObjetos: inventario.length ? () => asignarObjetos(eq, inventario) : null });
     const res = simular(eq, rival, delDia ? derivar(semilla, "partido", n) : rng, { eliminatoria: true });
     if (res.penales) huboPenales = true;
+    rondaFinal = n + (res.ganador === "A" && n === RONDAS.length ? 1 : 0);
+    difTotal += res.goles[0] - res.goles[1];
     const evos = revisarEvoluciones(POR_ID, eq, res, delDia ? derivar(semilla, "evo", n) : rng);
     const nuevas2 = COL.registrarPartido(col, res, "A");
     if (evos.length) COL.dar(col, "evolucion", nuevas2);
@@ -482,7 +485,43 @@ async function copa(delDia = false) {
     await aplicarRecompensa(elegida, eq, inventario, usados, r2);
   }
   COL.guardar(col);
+  if (delDia) {
+    col.copasDia = col.copasDia || {};
+    const oficial = !col.copasDia[fecha];
+    const puntaje = Math.max(0, rondaFinal * 100 + 50 + difTotal);
+    let aviso = "";
+    if (oficial) {
+      col.copasDia[fecha] = { puntaje, equipo: eq.nombre };
+      COL.guardar(col);
+      if (NUBE.usuario()) {
+        try {
+          const ok = await NUBE.enviarCopaDia(fecha, { equipo: eq.nombre, puntaje, ronda: Math.min(6, rondaFinal),
+            dif: Math.max(-60, Math.min(60, difTotal)), campeon: rondaFinal > RONDAS.length });
+          aviso = ok ? "Tu resultado quedó en el ranking de hoy." : "Ya tenías un resultado registrado hoy en tu cuenta.";
+        } catch (e) { aviso = "No se pudo enviar el resultado al ranking."; }
+      } else if (NUBE.nubeActiva()) aviso = "Entra con Google para que tus copas del día cuenten en el ranking.";
+    } else aviso = "Este intento fue de práctica. El oficial de hoy ya estaba registrado.";
+    await rankingDia(`<div class="aviso">Puntaje ${puntaje}. ${aviso}</div>`);
+    return;
+  }
   inicio();
+}
+
+async function rankingDia(extra = "") {
+  const fecha = new Date().toISOString().slice(0, 10);
+  pantalla(`<h2>Ranking de la Copa del día · ${fecha}</h2>${extra}<div class="carta" id="rk"><p class="sub">Cargando...</p></div>
+    <div class="fila" style="margin-top:14px"><button class="btn acento" id="volver">Volver al inicio</button></div>`);
+  $("#volver").onclick = inicio;
+  if (!NUBE.nubeActiva()) { $("#rk").innerHTML = `<p class="sub">El ranking estará disponible cuando conectemos las cuentas.</p>`; return; }
+  try {
+    const filas = await NUBE.rankingCopaDia(fecha);
+    const yo = NUBE.usuario()?.uid;
+    $("#rk").innerHTML = filas.length ? `<table class="ranking" style="width:100%;border-collapse:collapse">${filas.map((r, i) =>
+      `<tr style="${r.uid === yo ? "background:#fff6cc;font-weight:600" : ""}"><td>${i + 1}</td><td>${r.foto ? `<img src="${esc(r.foto)}" alt="" referrerpolicy="no-referrer">` : ""}</td>
+       <td>${esc(r.nombre)}<br><small style="color:var(--suave)">${esc(r.equipo)}</small></td>
+       <td>${r.campeon ? "🏆" : `Ronda ${r.ronda}`}</td><td>${r.dif > 0 ? "+" : ""}${r.dif}</td><td class="nota-n">${r.puntaje}</td></tr>`).join("")}</table>`
+      : `<p class="sub">Todavía nadie juega la copa de hoy. ¡Sé el primero!</p>`;
+  } catch (e) { $("#rk").innerHTML = `<p class="sub">No se pudo cargar el ranking.</p>`; }
 }
 
 // ---------- Liga Bebé ----------
@@ -763,10 +802,11 @@ function inicio() {
         <h3 class="sec-titulo">Online</h3>
         <div class="sec">${modo("vivo", 94, "Copa en vivo", "De 2 a 8 jugadores con vidas. Por ahora en el mismo dispositivo.")}</div>
         <div class="pildoras"><button class="pildora" data-m="coleccion">${img(POR_ID.get(143))} Mi colección</button>
-          <button class="pildora" data-m="ajustes">${img(POR_ID.get(137))} Ajustes</button></div>
+          <button class="pildora" data-m="ajustes">${img(POR_ID.get(137))} Ajustes</button>
+          ${NUBE.nubeActiva() ? `<button class="pildora" data-m="ranking">${img(POR_ID.get(249))} Ranking de hoy</button>` : ""}</div>
       </div>
     </section>`);
-  const acciones = { amistoso, copa: () => copa(false), dia: () => copa(true), liga: ligaBebe, vivo: copaVivo, coleccion, ajustes };
+  const acciones = { amistoso, copa: () => copa(false), dia: () => copa(true), liga: ligaBebe, vivo: copaVivo, coleccion, ajustes, ranking: () => rankingDia() };
   const juegos = ["amistoso", "copa", "dia", "liga", "vivo"];
   $$("[data-m]").forEach((b) => (b.onclick = () => { enJuego = juegos.includes(b.dataset.m); acciones[b.dataset.m](); }));
 }
@@ -788,5 +828,31 @@ document.getElementById("ir-inicio").onclick = () => {
     inicio();
   } catch (e) {
     pantalla(`<div class="aviso">No se pudieron cargar los datos. Recarga la página.</div>`);
+    return;
   }
+  // Cuentas (solo si Firebase está configurado)
+  const cuenta = document.getElementById("cuenta");
+  let subida = null;
+  COL.enGuardar((c) => {
+    if (!NUBE.usuario()) return;
+    clearTimeout(subida);
+    subida = setTimeout(() => NUBE.subirColeccion(c).catch(() => {}), 1500);
+  });
+  try {
+    await NUBE.iniciarNube(async (u) => {
+      if (!u) {
+        cuenta.innerHTML = `<button class="btn acento" id="entrar">Entrar con Google</button>`;
+        cuenta.querySelector("#entrar").onclick = () => NUBE.entrar().catch(() => alert("No se pudo iniciar sesión."));
+        return;
+      }
+      cuenta.innerHTML = `${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : ""}
+        <button class="btn sec" id="salir" title="${esc(u.displayName || "")}">Salir</button>`;
+      cuenta.querySelector("#salir").onclick = () => NUBE.salir();
+      try {
+        const nube = await NUBE.bajarColeccion();
+        const junta = COL.fusionar(COL.cargar(), nube);
+        COL.guardar(junta);
+      } catch (e) { /* sin conexión: se sincroniza la próxima vez */ }
+    });
+  } catch (e) { /* Firebase no disponible: el juego sigue sin cuentas */ }
 })();

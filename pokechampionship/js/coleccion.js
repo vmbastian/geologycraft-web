@@ -30,7 +30,27 @@ export function cargar() {
   } catch (e) { /* sin almacenamiento disponible */ }
   return { pokedex: [], shinies: [], insignias: {}, partidos: 0, victorias: 0, goles: 0, copas: 0, mejorCopa: 0 };
 }
-export function guardar(c) { try { localStorage.setItem(CLAVE, JSON.stringify(c)); } catch (e) { /* nada */ } }
+// La app puede engancharse aquí para subir la colección a la nube
+let alGuardar = null;
+export const enGuardar = (fn) => { alGuardar = fn; };
+export function guardar(c) {
+  try { localStorage.setItem(CLAVE, JSON.stringify(c)); } catch (e) { /* nada */ }
+  if (alGuardar) alGuardar(c);
+}
+
+// Junta la colección de este navegador con la de la nube, sin perder nada de ninguna
+export function fusionar(a, b) {
+  if (!b) return a;
+  const c = { ...a };
+  c.pokedex = [...new Set([...(a.pokedex || []), ...(b.pokedex || [])])].sort((x, y) => x - y);
+  const uids = new Set((a.shinies || []).map((s) => s.uid));
+  c.shinies = [...(a.shinies || []), ...(b.shinies || []).filter((s) => !uids.has(s.uid))];
+  c.insignias = { ...(b.insignias || {}) };
+  for (const [k, v] of Object.entries(a.insignias || {})) if (!c.insignias[k] || v < c.insignias[k]) c.insignias[k] = v;
+  for (const k of ["partidos", "victorias", "goles", "copas", "mejorCopa"]) c[k] = Math.max(a[k] || 0, b[k] || 0);
+  c.copasDia = { ...(b.copasDia || {}), ...(a.copasDia || {}) };
+  return c;
+}
 
 export function dar(c, k, nuevas) { if (!c.insignias[k]) { c.insignias[k] = hoy(); nuevas.push(k); } }
 

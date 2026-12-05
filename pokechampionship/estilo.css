@@ -9,7 +9,12 @@ html,body{margin:0}
 body{font-family:var(--texto);background:var(--fondo);color:var(--tinta);min-height:100vh;display:flex;flex-direction:column}
 button{font:inherit;cursor:pointer}
 a{color:var(--azul)}
-.top{background:var(--oscuro);color:#fff;padding:10px 16px;position:sticky;top:0;z-index:20}
+.top{background:var(--oscuro);color:#fff;padding:10px 16px;position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:10px}
+.cuenta{margin-left:auto;display:flex;align-items:center;gap:8px}
+.cuenta img{width:32px;height:32px;border-radius:50%}
+.cuenta .btn{padding:7px 12px;font-size:13px}
+.ranking td{padding:8px 6px;border-bottom:1px solid var(--linea)}
+.ranking img{width:30px;height:30px;border-radius:50%;vertical-align:middle}
 .marca{display:flex;align-items:center;gap:10px;background:none;border:0;color:#fff;padding:0;text-align:left}
 .marca b{font-family:var(--titulo);font-size:24px;letter-spacing:.5px;display:block;line-height:1}
 .marca small{font-size:12px;opacity:.7}
